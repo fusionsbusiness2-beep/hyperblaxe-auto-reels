@@ -1,0 +1,4 @@
+requests>=2.32,<3
+# [default] includes yt-dlp-ejs, needed for YouTube. Left open-ended on purpose:
+# old yt-dlp versions stop working when YouTube changes.
+yt-dlp[default]>=2026.12.12
