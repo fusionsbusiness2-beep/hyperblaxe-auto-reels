@@ -1,0 +1,67 @@
+name: Auto-post Shorts to Facebook
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"   # every 30 minutes, avoiding the busy top of the hour
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test download only (do not post)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autopost
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}   # latest posted.json, even if this run was queued
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: denoland/setup-deno@v2   # yt-dlp needs a JavaScript runtime
+        with:
+          deno-version: v2.x
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install -r requirements.txt
+
+      - name: Run autoposter
+        run: python main.py
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          YT_PROXY: ${{ secrets.YT_PROXY }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          DRY_RUN: ${{ inputs.dry_run }}
+
+      - name: Save posted.json
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posted.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update posted.json [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 10
+          done
+          echo "::error::Could not save posted.json. Disable the workflow and fix this first."
+          exit 1
